@@ -1,0 +1,14 @@
+.env
+.mindbloom-users.json
+.mindbloom-users.json.tmp
+node_modules/
+android/.gradle/
+android/.idea/
+android/local.properties
+android/app/build/
+android/capacitor-cordova-android-plugins/
+android-web/
+.idea/
+.vscode/
+.DS_Store
+*.log
