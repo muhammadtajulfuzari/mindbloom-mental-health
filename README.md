@@ -115,6 +115,16 @@ MINDBLOOM_APP_URL=https://URL-RENDER-ANDA.onrender.com npm run android:apk
 
 APK debug yang dihasilkan berada di `android/app/build/outputs/apk/debug/app-debug.apk`. Ganti URL contoh dengan URL Render milik Anda. APK ini untuk pemasangan langsung (sideload), bukan publikasi Play Store. Login/daftar membutuhkan backend yang aktif; mode tamu dapat memakai fitur lokal. Jangan memasukkan `.env`, kredensial, atau file akun ke APK atau repository.
 
+### Menjalankan aplikasi iOS
+Proyek native Capacitor ada di `ios/App/App.xcodeproj` dan mendukung iOS 16 atau lebih baru. Untuk memasangnya pada iPhone:
+
+1. Pasang Xcode lengkap dari Mac App Store, buka Xcode, dan selesaikan konfigurasi awalnya. Command Line Tools saja tidak cukup.
+2. Gunakan Node.js 24+ dan jalankan `npm ci`, lalu `npm run ios:sync`. Tanpa URL backend, aplikasi berjalan sebagai demo mode tamu dan login/daftar tidak tersedia.
+3. Jalankan `npm run ios:open`, lalu pada target **App > Signing & Capabilities** pilih Apple ID/Team Anda. Jika bundle identifier sudah dipakai, ubah menjadi identifier unik.
+4. Hubungkan iPhone, pilih perangkat di Xcode, aktifkan Developer Mode pada iPhone jika diminta, lalu tekan **Run**. Apple ID gratis dapat digunakan untuk pengujian pribadi dengan batasan Apple; distribusi melalui TestFlight atau App Store memerlukan Apple Developer Program.
+
+Jika backend sudah di-deploy ke HTTPS, jalankan `MINDBLOOM_APP_URL=https://URL-RENDER-ANDA.onrender.com npm run ios:sync` sebelum membuka dan membangun ulang proyek. Jangan memasukkan `.env`, kredensial, atau file akun ke aplikasi. Build dan pemasangan iOS belum diuji tanpa Xcode dan perangkat.
+
 ### Prasyarat
 - Node.js 18+
 - Google OAuth Web Client ID dari Google Cloud Console

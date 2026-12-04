@@ -11,7 +11,9 @@
     "android:assets": "node scripts/prepare-android-web.js",
     "android:init": "npm run android:assets && cap add android",
     "android:sync": "npm run android:assets && cap sync android",
-    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "ios:sync": "npm run android:assets && cap sync ios",
+    "ios:open": "cap open ios"
   },
   "engines": {
     "node": ">=18"
@@ -19,6 +21,7 @@
   "dependencies": {
     "@capacitor/android": "^9.0.0",
     "@capacitor/core": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
     "dotenv": "^18.0.9",
     "express": "^4.21.2",
     "express-rate-limit": "^7.4.1",
