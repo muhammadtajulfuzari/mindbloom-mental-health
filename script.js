@@ -1928,9 +1928,20 @@ function appendAiMessage(role, text, options = {}) {
 
   const item = document.createElement('div');
   item.className = `ai-message ${role}`;
-  item.textContent = text;
+  
+  if (options.html) {
+    item.innerHTML = text;
+  } else {
+    item.textContent = text;
+  }
+  
   aiMessages.appendChild(item);
-  aiMessages.scrollTop = aiMessages.scrollHeight;
+  
+  if (aiMessages) {
+    setTimeout(() => {
+      aiMessages.scrollTop = aiMessages.scrollHeight;
+    }, 10);
+  }
 
   if (persist && (role === 'user' || role === 'assistant')) {
     aiHistory.push({ role, text, ts: Date.now() });
@@ -1957,13 +1968,13 @@ function clearAiChatHistory() {
   if (aiMessages) {
     aiMessages.innerHTML = '';
   }
-  appendAiMessage('assistant', 'Riwayat chat sudah dibersihkan. Kita mulai percakapan baru ya.');
+  appendAiMessage('assistant', '🗑️ Chat dibersihkan! Kita mulai percakapan segar. Ada yang bisa aku bantu?');
 }
 
 function streamAssistantReply(fullText) {
   const text = String(fullText || '').trim();
   if (!text) {
-    appendAiMessage('assistant', 'Maaf, aku belum bisa memberi jawaban saat ini.');
+    appendAiMessage('assistant', '😅 Maaf, aku belum bisa memberi jawaban saat ini. Coba tanya lagi, ya!');
     return Promise.resolve();
   }
 
@@ -1976,11 +1987,14 @@ function streamAssistantReply(fullText) {
   return new Promise((resolve) => {
     let cursor = 0;
     const chunkSize = text.length > 320 ? 4 : 2;
-
+    
     const tick = () => {
       cursor = Math.min(text.length, cursor + chunkSize);
       node.textContent = text.slice(0, cursor);
-      if (aiMessages) aiMessages.scrollTop = aiMessages.scrollHeight;
+      
+      if (aiMessages) {
+        aiMessages.scrollTop = aiMessages.scrollHeight;
+      }
 
       if (cursor < text.length) {
         setTimeout(tick, AI_STREAM_CHAR_DELAY);
@@ -1988,16 +2002,69 @@ function streamAssistantReply(fullText) {
       }
 
       node.classList.remove('streaming');
+      node.classList.add('complete');
+      
       aiHistory.push({ role: 'assistant', text, ts: Date.now() });
       if (aiHistory.length > AI_HISTORY_LIMIT) {
         aiHistory = aiHistory.slice(-AI_HISTORY_LIMIT);
       }
       saveAiHistory(aiHistory);
+      
+      setTimeout(() => {
+        addAiQuickReplySuggestions(text);
+      }, 300);
+      
       resolve();
     };
 
     tick();
   });
+}
+
+function addAiQuickReplySuggestions(lastMessage) {
+  if (!aiMessages) return;
+  
+  const suggestions = generateQuickReplySuggestions(lastMessage);
+  if (!suggestions || suggestions.length === 0) return;
+  
+  const container = document.createElement('div');
+  container.className = 'ai-quick-replies';
+  
+  suggestions.forEach((suggestion) => {
+    const btn = document.createElement('button');
+    btn.className = 'ai-quick-reply-btn';
+    btn.textContent = suggestion;
+    btn.addEventListener('click', () => {
+      sendAiMessage(suggestion);
+      container.remove();
+    });
+    container.appendChild(btn);
+  });
+  
+  aiMessages.appendChild(container);
+  aiMessages.scrollTop = aiMessages.scrollHeight;
+}
+
+function generateQuickReplySuggestions(message) {
+  const lowerMsg = message.toLowerCase();
+  
+  if (lowerMsg.includes('bagaimana') || lowerMsg.includes('gimana') || lowerMsg.includes('cara')) {
+    return ['Beri contoh lebih detail', 'Itu susah, ada alternatif?', 'Sudah coba itu'];
+  }
+  
+  if (lowerMsg.includes('kapan') || lowerMsg.includes('berapa') || lowerMsg.includes('jam')) {
+    return ['Kalau besok gimana?', 'Butuh bantuan plan?', 'Lanjut percakapan'];
+  }
+  
+  if (lowerMsg.includes('aman') || lowerMsg.includes('bahaya') || lowerMsg.includes('urgent')) {
+    return ['Hubungi bantuan', 'Iya, urgent banget', 'Sudah aman sekarang'];
+  }
+  
+  if (lowerMsg.includes('tanya') || lowerMsg.includes('pertanyaan')) {
+    return ['Lanjut tanya', 'Paham, terima kasih', 'Ada yang lain'];
+  }
+  
+  return null;
 }
 
 function getMoodSnapshot() {
@@ -2066,7 +2133,7 @@ async function sendAiMessage(rawText) {
   if (aiAssistantSend) aiAssistantSend.disabled = true;
 
   appendAiMessage('user', text);
-  appendAiMessage('assistant typing', 'Asisten AI sedang menyusun saran...', { persist: false });
+  appendAiMessage('assistant typing', '✍️ Sedang pikir...', { persist: false });
 
   let reply = '';
   let usedFallback = false;
@@ -2074,7 +2141,7 @@ async function sendAiMessage(rawText) {
   try {
     if (MindBloomLocalAssistant.isCrisis(text)) {
       reply = buildAiResponse(text);
-      showToast('Respons keselamatan lokal');
+      showToast('⚠️ Respons keselamatan prioritas tinggi');
     } else if (isGuestSession) {
       reply = buildAiResponse(text);
       usedFallback = true;
@@ -2087,8 +2154,8 @@ async function sendAiMessage(rawText) {
       usedFallback = true;
       reply = buildAiResponse(text);
     } else {
-      reply = errorMessage || 'Asisten AI sedang tidak dapat menjawab. Coba lagi sebentar.';
-      showToast(/sesi login/i.test(errorMessage) ? 'Silakan login kembali untuk memakai AI' : 'Asisten AI gagal merespons');
+      reply = errorMessage || '😅 Asisten AI sedang tidak dapat menjawab. Coba lagi sebentar.';
+      showToast(/sesi login/i.test(errorMessage) ? '🔐 Silakan login kembali untuk memakai AI' : '⚠️ Asisten AI gagal merespons');
     }
   }
 
@@ -2097,14 +2164,16 @@ async function sendAiMessage(rawText) {
     if (typingNode) typingNode.remove();
   }
 
-  await streamAssistantReply(reply || 'Maaf, aku belum bisa memberi jawaban saat ini.');
+  await streamAssistantReply(reply || '😅 Maaf, aku belum bisa memberi jawaban saat ini. Coba tanya lagi, ya!');
 
   if (usedFallback) {
-    showToast('Asisten AI mode lokal aktif');
+    showToast('💻 Asisten AI mode lokal aktif');
   }
 
   if (aiAssistantInput) aiAssistantInput.disabled = false;
   if (aiAssistantSend) aiAssistantSend.disabled = false;
+  
+  if (aiAssistantInput) aiAssistantInput.focus();
 }
 
 function calculateMood() {
@@ -2645,7 +2714,7 @@ if (aiMessages) {
   if (aiHistory.length > 0) {
     renderAiHistory();
   } else {
-    appendAiMessage('assistant', 'Halo, aku Asisten AI MindBloom. Aku bisa bantu rencana belajar, kelola stres, tips tidur, dan recovery harian berdasarkan kondisi kamu.');
+    appendAiMessage('assistant', '👋 Halo! Aku MindBloom AI Assistant. Aku di sini untuk bantu kamu dengan:\n\n📚 Rencana belajar & fokus\n😤 Kelola stres & anxietas\n😴 Tips tidur berkualitas\n💪 Recovery harian\n\nAda yang bisa aku bantu?');
   }
 }
 
