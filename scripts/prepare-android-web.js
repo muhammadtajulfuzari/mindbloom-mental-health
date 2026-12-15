@@ -6,6 +6,7 @@ const webOutput = path.join(projectRoot, 'android-web');
 const appFiles = [
   'index.html',
   'styles.css',
+  'assistant-local.js',
   'script.js',
   'manifest.webmanifest',
   'service-worker.js'

@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "check": "node --check server.js && node --check script.js",
+    "check": "node --check server.js && node --check script.js && node --check assistant-local.js",
+    "test": "node --test tests/*.test.js",
     "android:assets": "node scripts/prepare-android-web.js",
     "android:init": "npm run android:assets && cap add android",
     "android:sync": "npm run android:assets && cap sync android",

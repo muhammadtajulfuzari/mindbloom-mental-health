@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=20261205" />
+    <link rel="stylesheet" href="styles.css?v=20261205b" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>
   <body class="theme-dark">
@@ -25,7 +25,7 @@
               <div class="orb orb-one"></div>
               <div class="orb orb-two"></div>
               <div class="mini-stat-card stat-top">
-                <span>Recovery</span>
+                <span>Wellness</span>
                 <strong>86%</strong>
                 <small>+12% ↑</small>
               </div>
@@ -239,21 +239,21 @@
             </div>
             <h3>Bagaimana perasaanmu hari ini?</h3>
             <div class="score-wrap">
-              <strong id="mood-score">72</strong>
+              <strong id="mood-score">--</strong>
               <span>/100</span>
             </div>
             <div class="three-metrics">
               <div>
                 <small>Stres</small>
-                <b id="stress-level">Moderate</b>
+                <b id="stress-level">Belum ada</b>
               </div>
               <div>
                 <small>Sleep</small>
-                <b id="sleep-level">7.4h</b>
+                <b id="sleep-level">Belum ada</b>
               </div>
               <div>
                 <small>Support</small>
-                <b id="support-level">Aktif</b>
+                <b id="support-level">Belum ada</b>
               </div>
             </div>
           </div>
@@ -291,39 +291,39 @@
               </div>
             </div>
             <div class="focus-summary-card">
-              <p class="mini-tag">Hari ini</p>
-              <strong>+14%</strong>
-              <small>Meningkat dari minggu lalu</small>
+              <p class="mini-tag">7 hari terakhir</p>
+              <strong id="weeklyChange">--</strong>
+              <small id="weeklyChangeText">Perlu data check-in untuk perbandingan.</small>
             </div>
           </div>
 
           <div class="health-overview-card">
             <div class="panel-header health-header">
               <h4>Health overview</h4>
-              <button class="secondary-btn" type="button">Today</button>
+              <span class="chart-period-label">Check-in terakhir</span>
             </div>
             <div class="metric-grid extended-grid">
               <div class="metric-tile" data-metric="sleep" role="button" tabindex="0">
-                <div class="metric-ring sleep" style="--value: 74; --ring-color: #7d8eff;">
-                  <span>7.4h</span>
+                <div class="metric-ring sleep" style="--value: 0; --ring-color: #7d8eff;">
+                  <span>--</span>
                 </div>
                 <small>Sleep</small>
               </div>
               <div class="metric-tile" data-metric="steps" role="button" tabindex="0">
-                <div class="metric-ring steps" style="--value: 82; --ring-color: #38c98f;">
-                  <span>8.2k</span>
+                <div class="metric-ring steps" style="--value: 0; --ring-color: #38c98f;">
+                  <span>--</span>
                 </div>
                 <small>Steps</small>
               </div>
               <div class="metric-tile" data-metric="recovery" role="button" tabindex="0">
-                <div class="metric-ring recovery" style="--value: 84; --ring-color: #f7a94b;">
-                  <span>84%</span>
+                <div class="metric-ring recovery" style="--value: 0; --ring-color: #f7a94b;">
+                  <span>--</span>
                 </div>
-                <small>Recovery</small>
+                <small>Wellness</small>
               </div>
               <div class="metric-tile" data-metric="stress" role="button" tabindex="0">
-                <div class="metric-ring stress" style="--value: 62; --ring-color: #9a7bff;">
-                  <span>4/10</span>
+                <div class="metric-ring stress" style="--value: 0; --ring-color: #9a7bff;">
+                  <span>--</span>
                 </div>
                 <small>Stress</small>
               </div>
@@ -332,8 +332,8 @@
 
           <div class="health-chart-card large-card">
             <div class="panel-header chart-header">
-              <h4>Live recovery</h4>
-              <button class="secondary-btn" type="button">This week</button>
+              <h4>Riwayat check-in</h4>
+              <span class="chart-period-label">7 hari terakhir</span>
             </div>
             <svg id="healthChart" viewBox="0 0 320 130" preserveAspectRatio="none" aria-label="Grafik kesehatan multi metrik">
               <g class="chart-grid">
@@ -347,7 +347,7 @@
             </svg>
             <div class="chart-legend">
               <span><i class="legend-swatch sleep"></i>Sleep</span>
-              <span><i class="legend-swatch recovery"></i>Recovery</span>
+              <span><i class="legend-swatch recovery"></i>Wellness</span>
               <span><i class="legend-swatch steps"></i>Steps</span>
             </div>
           </div>
@@ -369,10 +369,10 @@
 
           <div class="daily-breakdown-card">
             <div class="panel-header chart-header">
-              <h4>Ringkasan harian</h4>
-              <button class="secondary-btn" type="button">7D</button>
+              <h4>Wellness harian</h4>
+              <span class="chart-period-label">7 hari terakhir</span>
             </div>
-            <div class="daily-bars">
+            <div class="daily-bars" id="dailyBars">
               <div class="day-bar-row">
                 <span>Mon</span>
                 <div class="bar-track"><i class="bar-fill blue" style="width: 72%"></i></div>
@@ -411,7 +411,7 @@
             </div>
           </div>
 
-          <div class="daily-rhythm-card">
+          <div class="daily-rhythm-card" hidden>
             <div class="panel-header">
               <h4>Ritme harian</h4>
               <button class="secondary-btn" type="button">Live</button>
@@ -436,7 +436,7 @@
             </div>
           </div>
 
-          <div class="notification-banner" id="notificationBanner">
+          <div class="notification-banner" id="notificationBanner" hidden>
             <div class="notif-icon">🔔</div>
             <div>
               <strong>Notifikasi push aktif</strong>
@@ -445,7 +445,7 @@
             <button id="enablePushBtn" class="mini-toggle" type="button">Enabled</button>
           </div>
 
-          <div class="checkin-card">
+          <div class="checkin-card" hidden>
             <div class="card-title-row">
               <span>Check-in harian</span>
               <span class="mini-pill">3/5</span>
@@ -463,9 +463,9 @@
               <span class="activity-icon purple">🧠</span>
               <div>
                 <strong>Mindful reset</strong>
-                <small>5 menit • 09:30</small>
+                <small>Ide aktivitas</small>
               </div>
-              <span class="activity-tag">Done</span>
+              <span class="activity-tag">Tips</span>
             </button>
             <button
               class="activity-item"
@@ -478,7 +478,7 @@
                 <strong>10 min walk</strong>
                 <small>Aktivitas ringan</small>
               </div>
-              <span class="activity-tag alt">+1</span>
+              <span class="activity-tag alt">Tips</span>
             </button>
             <button
               class="activity-item"
@@ -489,9 +489,9 @@
               <span class="activity-icon green">💧</span>
               <div>
                 <strong>Hydration goal</strong>
-                <small>1.8L / 2.0L</small>
+                <small>Ide aktivitas</small>
               </div>
-              <span class="activity-tag">90%</span>
+              <span class="activity-tag">Tips</span>
             </button>
           </div>
 
@@ -613,6 +613,22 @@
               </div>
 
               <div class="field-group">
+                <label for="sleepHours">Jam tidur (opsional)</label>
+                <input type="number" id="sleepHours" min="0" max="24" step="0.1" inputmode="decimal" placeholder="Contoh: 7.5" />
+              </div>
+
+              <div class="field-group">
+                <label for="stepsCount">Langkah hari ini (opsional)</label>
+                <input type="number" id="stepsCount" min="0" max="100000" step="1" inputmode="numeric" placeholder="Contoh: 5000" />
+              </div>
+
+              <div id="healthImportSection" class="field-group" hidden>
+                <button id="healthImportButton" type="button" class="cta-button short">Impor data kesehatan</button>
+                <p class="scan-disclaimer">Dengan izinmu, baca langkah hari ini dan data tidur dalam 24 jam terakhir. Health Connect menghitung durasi sesi tidur, termasuk waktu terjaga. Tinjau hasil sebelum scan; data disimpan di perangkat.</p>
+                <p id="healthImportStatus" class="mood-scan-status" role="status" aria-live="polite"></p>
+              </div>
+
+              <div class="field-group">
                 <label for="moodDuration">Sudah terasa berapa lama?</label>
                 <select id="moodDuration" name="duration">
                   <option value="today" selected>Hari ini</option>
@@ -649,10 +665,9 @@
                 </div>
               </div>
 
-              <p class="scan-disclaimer">Hasil scan dihitung dari jawabanmu dan bukan diagnosis klinis.</p>
+              <p class="scan-disclaimer">Scan menyimpan check-in di perangkat ini. Hasilnya bukan diagnosis klinis.</p>
               <div class="mood-scan-actions">
-                <button id="moodScanButton" type="button" class="secondary-btn mood-scan-action">Scan deteksi mood</button>
-                <button id="moodSaveButton" type="submit" class="cta-button short mood-scan-action" disabled>Simpan check-in</button>
+                <button id="moodScanButton" type="submit" class="cta-button short mood-scan-action">Scan dan simpan check-in</button>
               </div>
               <p id="moodScanStatus" class="mood-scan-status" role="status" aria-live="polite"></p>
             </form>
@@ -662,11 +677,11 @@
             <div class="result-header">
               <div>
                 <p class="mini-tag">Hasil deteksi</p>
-                <h4 id="result-title">Stabil</h4>
+                <h4 id="result-title">Belum ada check-in</h4>
               </div>
-              <span id="risk-badge" class="risk-badge neutral">Rendah</span>
+              <span id="risk-badge" class="risk-badge neutral">Belum ada</span>
             </div>
-            <p id="result-description">Kondisi kamu terlihat relatif stabil. Pertahankan rutinitas sehat dan lanjutkan check-in harian.</p>
+            <p id="result-description">Lengkapi check-in untuk melihat hasil refleksi.</p>
             <div class="scan-factors-box">
               <h5>Faktor yang membentuk hasil</h5>
               <ul id="scanFactors"><li>Faktor check-in akan tampil setelah scan.</li></ul>
@@ -700,7 +715,7 @@
             </div>
             <div class="wellness-summary">
               <span class="wellness-summary-label">HASIL CHECK-IN</span>
-              <h4 id="wellnessStatus">Memuat hasil</h4>
+              <h4 id="wellnessStatus">Belum ada check-in</h4>
               <p id="wellnessSummary">Lengkapi check-in untuk melihat ringkasan wellness.</p>
               <p class="wellness-risk-line">Kategori hasil: <strong id="wellnessRiskLevel">-</strong></p>
             </div>
@@ -833,36 +848,36 @@
         <section class="screen-panel" data-screen="overview">
           <div class="panel-header">
             <h3>Monthly Overview</h3>
-            <button class="secondary-btn" type="button">November</button>
+            <span class="chart-period-label" id="overviewMonth"></span>
           </div>
 
           <div class="monthly-grid">
             <div class="overview-card highlight">
               <span>📊</span>
               <small>Average mood</small>
-              <strong>78/100</strong>
+              <strong id="overviewMood">--</strong>
             </div>
             <div class="overview-card">
               <span>💤</span>
               <small>Sleep avg</small>
-              <strong>7.1h</strong>
+              <strong id="overviewSleep">--</strong>
             </div>
             <div class="overview-card">
               <span>🚶</span>
-              <small>Steps</small>
-              <strong>9.4k</strong>
+              <small>Steps avg</small>
+              <strong id="overviewSteps">--</strong>
             </div>
             <div class="overview-card">
               <span>🔋</span>
-              <small>Recovery</small>
-              <strong>83%</strong>
+              <small>Check-in</small>
+              <strong id="overviewCount">0 hari</strong>
             </div>
           </div>
 
           <div class="monthly-chart-card">
             <div class="panel-header chart-header">
               <h4>Monthly wellness</h4>
-              <button class="secondary-btn" type="button">30D</button>
+              <span class="chart-period-label">Bulan ini</span>
             </div>
             <svg viewBox="0 0 320 140" preserveAspectRatio="none" aria-label="Grafik overview bulanan">
               <defs>
@@ -880,10 +895,7 @@
                 <line x1="20" y1="55" x2="300" y2="55"></line>
                 <line x1="20" y1="90" x2="300" y2="90"></line>
               </g>
-              <path d="M20 96 L52 88 L88 78 L120 82 L155 62 L192 58 L225 48 L260 40 L300 30 L300 112 L20 112 Z" fill="url(#areaMood)"></path>
-              <path d="M20 88 L52 74 L88 68 L120 54 L155 50 L192 48 L225 38 L260 30 L300 18 L300 112 L20 112 Z" fill="url(#areaRecovery)" opacity="0.8"></path>
-              <path d="M20 96 L52 88 L88 78 L120 82 L155 62 L192 58 L225 48 L260 40 L300 30" fill="none" stroke="#7d8eff" stroke-width="3.5" stroke-linecap="round"></path>
-              <path d="M20 88 L52 74 L88 68 L120 54 L155 50 L192 48 L225 38 L260 30 L300 18" fill="none" stroke="#38c98f" stroke-width="3.5" stroke-linecap="round"></path>
+              <path id="monthlyMoodLine" d="" fill="none" stroke="#7d8eff" stroke-width="3.5" stroke-linecap="round"></path>
             </svg>
             <div class="chart-labels">
               <span>W1</span>
@@ -896,21 +908,22 @@
           <div class="monthly-summary-card">
             <div>
               <p class="mini-tag">Insight</p>
-              <strong>Perbaikan konsisten</strong>
+              <strong>Ringkasan check-in</strong>
             </div>
-            <p>Sleep dan recovery naik 12% dibanding bulan lalu. Pola kamu mulai lebih stabil untuk belajar dan berkonsentrasi.</p>
+            <p id="monthlyInsight">Belum ada check-in bulan ini.</p>
           </div>
         </section>
 
         <section class="screen-panel" data-screen="help">
           <div class="panel-header">
             <h3>Bantuan Kampus</h3>
-            <button class="secondary-btn" type="button">Urgent</button>
+            <span class="chart-period-label">Informasi dukungan</span>
           </div>
 
           <div class="support-box">
             <div class="support-pill">Butuh bantuan?</div>
             <p>Platform ini membantu kamu mengakses layanan dukungan sesuai kebutuhan.</p>
+            <p>Jika berada dalam bahaya segera, hubungi layanan darurat setempat atau orang tepercaya.</p>
           </div>
 
           <div class="service-list">
@@ -918,25 +931,25 @@
               <div class="service-icon purple">🧑‍⚕️</div>
               <div>
                 <strong>Konseling Kampus</strong>
-                <small>Jadwal hari ini</small>
+                <small>Kontak belum dikonfigurasi</small>
               </div>
-              <button type="button">Book</button>
+              <button type="button" disabled>Belum tersedia</button>
             </div>
             <div class="service-item">
               <div class="service-icon blue">🤝</div>
               <div>
                 <strong>Peer Support</strong>
-                <small>Chat anonim</small>
+                <small>Layanan belum dikonfigurasi</small>
               </div>
-              <button type="button">Open</button>
+              <button type="button" disabled>Belum tersedia</button>
             </div>
             <div class="service-item">
               <div class="service-icon green">📞</div>
               <div>
                 <strong>Hotline Darurat</strong>
-                <small>24 jam</small>
+                <small>Nomor belum dikonfigurasi</small>
               </div>
-              <button type="button">Call</button>
+              <button type="button" disabled>Belum tersedia</button>
             </div>
           </div>
 
@@ -944,11 +957,11 @@
             <div class="panel-header">
               <h4>Asisten AI MindBloom</h4>
               <div class="assistant-controls">
-                <span class="assistant-status">Online</span>
+                <span id="aiModeStatus" class="assistant-status">Mode lokal</span>
                 <button id="aiClearHistoryBtn" class="assistant-clear-btn" type="button" title="Hapus riwayat percakapan">Hapus chat</button>
               </div>
             </div>
-            <p class="assistant-subtitle">Tanya tips belajar, kelola stres, pola tidur, atau minta rencana harian yang lebih sehat.</p>
+            <p class="assistant-subtitle">Tanyakan tentang belajar, perasaan, tidur, atau hal yang membebanimu. Asisten bukan layanan darurat atau pengganti tenaga profesional.</p>
 
             <div id="aiMessages" class="ai-messages" aria-live="polite"></div>
 
@@ -959,7 +972,7 @@
             </div>
 
             <form id="aiAssistantForm" class="ai-input-row">
-              <input id="aiAssistantInput" type="text" maxlength="240" placeholder="Ketik pertanyaanmu..." />
+              <input id="aiAssistantInput" type="text" maxlength="800" placeholder="Ketik pertanyaanmu..." />
               <button id="aiAssistantSend" class="secondary-btn" type="submit">Kirim</button>
             </form>
           </section>
@@ -1035,7 +1048,7 @@
         <section class="screen-panel" data-screen="profile">
           <div class="panel-header">
             <h3>Profil & Privasi</h3>
-            <button class="secondary-btn" type="button">Edit</button>
+            <span class="chart-period-label">Preferensi</span>
           </div>
 
           <div class="profile-card">
@@ -1047,17 +1060,11 @@
               </div>
             </div>
             <div class="toggle-row">
-              <span>Mode privasi</span>
-              <button class="toggle-button on" type="button">On</button>
-            </div>
-            <div class="toggle-row">
               <span>Dark mode premium</span>
               <button class="theme-toggle toggle-button on" type="button">On</button>
             </div>
-            <div class="toggle-row">
-              <span>Rekomendasi otomatis</span>
-              <button class="toggle-button" type="button">Off</button>
-            </div>
+            <p>Check-in disimpan di perangkat ini. Login tidak menyinkronkan riwayat check-in antarperangkat.</p>
+            <p><a href="https://gist.github.com/muhammadtajulfuzari/fedd0ce17f3854d1c81179c97dc04d33" target="_blank" rel="noopener noreferrer">Baca kebijakan privasi</a></p>
             <button id="installAppBtn" class="secondary-btn install-app-btn" type="button" hidden>Pasang MindBloom di perangkat</button>
             <button id="guestAuthBtn" class="ghost-btn guest-auth-btn hidden" type="button">Masuk atau buat akun</button>
             <button id="logoutBtn" class="secondary-btn logout-btn" type="button">Logout aman</button>
@@ -1140,15 +1147,15 @@
 
         <div class="sheet-metric-grid">
           <div class="sheet-stat-card">
-            <small>Target</small>
+            <small>Data</small>
             <strong id="sheetTargetValue">8.0h</strong>
           </div>
           <div class="sheet-stat-card">
-            <small>Streak</small>
+            <small>Hari dicatat</small>
             <strong id="sheetStreakValue">18d</strong>
           </div>
           <div class="sheet-stat-card">
-            <small>Trend</small>
+            <small>Perubahan</small>
             <strong id="sheetTrendValue">+12%</strong>
           </div>
         </div>
@@ -1175,7 +1182,7 @@
           </svg>
         </div>
 
-        <div class="sheet-progress-panel">
+        <div class="sheet-progress-panel" hidden>
           <div class="sheet-progress-item">
             <div class="progress-labels">
               <span>Sleep quality</span>
@@ -1199,7 +1206,7 @@
           </div>
         </div>
 
-        <div class="sheet-table">
+        <div class="sheet-table" hidden>
           <div class="sheet-table-row header-row">
             <span>Metric</span>
             <span>Value</span>
@@ -1229,6 +1236,7 @@
       </aside>
 
       <div id="toast" class="toast" aria-live="polite"></div>
-      <script src="script.js?v=20261205"></script>
+      <script src="assistant-local.js?v=20261205c"></script>
+      <script src="script.js?v=20261205c"></script>
     </body>
   </html>

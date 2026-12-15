@@ -38,13 +38,19 @@ const googleSignInWrap = document.getElementById('googleSignInWrap');
 const googleSignInButton = document.getElementById('googleSignInButton');
 const form = document.getElementById('mood-form');
 const moodScanButton = document.getElementById('moodScanButton');
-const moodSaveButton = document.getElementById('moodSaveButton');
 const moodScanStatus = document.getElementById('moodScanStatus');
 const scanFactors = document.getElementById('scanFactors');
 const moodSelect = document.getElementById('mood');
 const moodDurationSelect = document.getElementById('moodDuration');
 const moodImpactSelect = document.getElementById('moodImpact');
 const stressSlider = document.getElementById('stress');
+const sleepHoursInput = document.getElementById('sleepHours');
+const stepsCountInput = document.getElementById('stepsCount');
+const healthImportSection = document.getElementById('healthImportSection');
+const healthImportButton = document.getElementById('healthImportButton');
+const healthImportStatus = document.getElementById('healthImportStatus');
+const healthSources = { sleep: null, steps: null };
+let healthInputVersion = 0;
 const stressValue = document.querySelector('.range-value span');
 const moodScore = document.getElementById('mood-score');
 const wellnessCheckBtn = document.getElementById('wellnessCheckBtn');
@@ -92,6 +98,7 @@ const aiMessages = document.getElementById('aiMessages');
 const aiAssistantForm = document.getElementById('aiAssistantForm');
 const aiAssistantInput = document.getElementById('aiAssistantInput');
 const aiAssistantSend = document.getElementById('aiAssistantSend');
+const aiModeStatus = document.getElementById('aiModeStatus');
 const aiClearHistoryBtn = document.getElementById('aiClearHistoryBtn');
 const aiQuickButtons = document.querySelectorAll('.ai-quick-btn');
 const chartLine = document.getElementById('chartLine');
@@ -139,7 +146,6 @@ const ACCOUNT_NAME_KEY = 'mindbloom_account_name';
 const ACCOUNT_PROVIDER_KEY = 'mindbloom_account_provider';
 const MOOD_HISTORY_KEY = 'mindbloom_daily_mood_history_v1';
 const NOTIFICATION_READ_KEY = 'mindbloom_notification_read_v1';
-let scannedMoodCheckIn = null;
 let moodScanTimeout = null;
 let googleClientId = '';
 let googleSignInReady = false;
@@ -148,15 +154,14 @@ let googleInitRetryTimer = null;
 let csrfToken = '';
 let backendAuthAvailable = true;
 const volatileStore = new Map();
-let scanCount = 0;
 const AI_CHAT_HISTORY_KEY = 'mindbloom_ai_history_v1';
 const AI_HISTORY_LIMIT = 30;
 const AI_STREAM_CHAR_DELAY = 16;
 let aiHistory = [];
 let latestMoodResult = {
-  title: 'Stabil',
-  risk: 'Rendah',
-  description: 'Kondisi relatif stabil.'
+  title: 'Belum ada check-in',
+  risk: 'Belum ada',
+  description: 'Belum ada hasil check-in tersimpan.'
 };
 let memorySequence = [];
 let memoryInputPosition = 0;
@@ -575,6 +580,7 @@ function updateAuthState() {
       ? 'Mode tamu · check-in tersimpan di perangkat'
       : 'Akun MindBloom';
   }
+  if (aiModeStatus) aiModeStatus.textContent = isGuestSession ? 'Mode lokal' : 'AI online jika tersedia';
   if (guestAuthBtn) guestAuthBtn.classList.toggle('hidden', !isGuestSession);
   if (logoutBtn) logoutBtn.classList.toggle('hidden', isGuestSession);
 }
@@ -757,6 +763,7 @@ function renderMoodTimeline(entries, days) {
       row.dataset.moodLabel = entry.moodLabel;
       row.dataset.summary = `Check-in ${entry.moodLabel.toLowerCase()} dengan wellness ${entry.wellnessScore}%. Durasi: ${entry.durationLabel || 'tidak dicatat'}; dampak: ${entry.impactLabel || 'tidak dicatat'}.`;
       row.dataset.stress = `${entry.stress}/10`;
+        row.dataset.sleep = Number.isFinite(entry.sleepHours) ? `${entry.sleepHours} jam` : 'Tidak dicatat';
       row.dataset.wellness = `${entry.wellnessScore}%`;
       row.dataset.timestamp = entry.timestamp || '';
       row.dataset.factors = Array.isArray(entry.factors)
@@ -819,7 +826,7 @@ function showMoodTimelineDetail(row) {
   detailTitle.textContent = dateLabel;
   detailSummary.textContent = row.dataset.summary;
   detailStress.textContent = row.dataset.stress;
-  detailSleep.textContent = 'Tidak dicatat';
+  detailSleep.textContent = row.dataset.sleep || 'Tidak dicatat';
   detailNote.textContent = `Waktu ${row.dataset.timestamp ? new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' }).format(new Date(row.dataset.timestamp)) : '-'} · Wellness ${row.dataset.wellness} · ${row.dataset.factors || 'Faktor tambahan tidak dicatat'}.`;
   detailMood.className = `tag ${isPositive ? 'happy' : isWatch ? 'warn' : 'danger'}`;
   detailMood.textContent = row.dataset.moodLabel;
@@ -835,6 +842,10 @@ function saveMoodCheckIn(checkIn) {
     moodLabel: checkIn.moodLabel,
     wellnessScore: checkIn.wellnessScore,
     stress: checkIn.stress,
+    sleepHours: checkIn.sleepHours,
+    steps: checkIn.steps,
+    sleepSource: checkIn.sleepSource,
+    stepsSource: checkIn.stepsSource,
     duration: checkIn.duration,
     durationLabel: checkIn.durationLabel,
     impact: checkIn.impact,
@@ -844,8 +855,17 @@ function saveMoodCheckIn(checkIn) {
     timestamp: now.toISOString()
   });
   history.sort((first, second) => first.dateKey.localeCompare(second.dateKey));
-  setStoredValue(MOOD_HISTORY_KEY, JSON.stringify(history.slice(-90)));
+  try {
+    localStorage.setItem(MOOD_HISTORY_KEY, JSON.stringify(history.slice(-90)));
+  } catch (error) {
+    console.error('[MindBloom] Check-in tidak dapat disimpan:', error);
+    moodScanStatus.textContent = 'Check-in gagal disimpan. Periksa penyimpanan perangkat dan coba lagi.';
+    showToast('Check-in gagal disimpan');
+    return false;
+  }
   renderMoodChart();
+  renderCheckInIndicators();
+  return true;
 }
 
 function renderMoodChart() {
@@ -932,106 +952,8 @@ function renderMoodChart() {
   });
 }
 
-function updateHealthDetail(metric) {
-  const details = {
-    sleep: {
-      title: 'Sleep',
-      pill: 'Rested',
-      className: 'sleep-pill',
-      value: '7.4h',
-      delta: '+0.8h vs kemarin',
-      text: 'Tidur cukup membantu mood dan konsentrasimu lebih stabil hari ini.',
-      target: '8.0h',
-      streak: '18d',
-      trend: '+12%',
-      insight: 'Kamu paling konsisten ketika tidur di atas 7 jam. Pertahankan rutinitas malam yang tenang dan hindari penggunaan layar sebelum tidur.',
-      ring: 75,
-      color: '#7d8eff',
-      chart: 'M18 82 L50 72 L90 68 L125 56 L165 60 L200 52 L240 46 L282 38'
-    },
-    steps: {
-      title: 'Steps',
-      pill: 'Active',
-      className: 'steps-pill',
-      value: '8.2k',
-      delta: '+1.3k dari target',
-      text: 'Kamu sudah cukup bergerak hari ini dan menjaga energi tetap baik.',
-      target: '8.5k',
-      streak: '14d',
-      trend: '+18%',
-      insight: 'Aktivitas fisik harianmu mulai lebih konsisten, yang berdampak positif pada mood dan fokus belajar.',
-      ring: 82,
-      color: '#38c98f',
-      chart: 'M18 90 L50 80 L90 72 L125 60 L165 58 L200 47 L240 40 L282 32'
-    },
-    recovery: {
-      title: 'Recovery',
-      pill: 'Strong',
-      className: 'recovery-pill',
-      value: '84%',
-      delta: '+7% dari minggu lalu',
-      text: 'Kinerja pemulihanmu cukup bagus untuk menjaga fokus dan menurunkan stres.',
-      target: '80%',
-      streak: '9d',
-      trend: '+7%',
-      insight: 'Pemulihanmu berada di fase yang sehat. Fokus pada jeda kerja dan rutinitas relaksasi akan menjaga momentum ini.',
-      ring: 84,
-      color: '#f7a94b',
-      chart: 'M18 60 L50 58 L90 52 L125 46 L165 38 L200 35 L240 28 L282 22'
-    }
-  };
-
-  const selected = details[metric] || details.sleep;
-  healthDetailTitle.textContent = selected.title;
-  healthDetailPill.textContent = selected.pill;
-  healthDetailPill.className = `metric-pill ${selected.className}`;
-  healthDetailValue.textContent = selected.value;
-  healthDetailDelta.textContent = selected.delta;
-  healthDetailText.textContent = selected.text;
-
-  const sheetMetricName = document.getElementById('sheetMetricName');
-  const sheetMetricValue = document.getElementById('sheetMetricValue');
-  const sheetMetricBadge = document.getElementById('sheetMetricBadge');
-  const sheetMetricDelta = document.getElementById('sheetMetricDelta');
-  const sheetMetricContext = document.getElementById('sheetMetricContext');
-  const sheetTargetValue = document.getElementById('sheetTargetValue');
-  const sheetStreakValue = document.getElementById('sheetStreakValue');
-  const sheetTrendValue = document.getElementById('sheetTrendValue');
-  const sheetInsightText = document.getElementById('sheetInsightText');
-  const sheetMetricRing = document.getElementById('sheetMetricRing');
-  const sheetChartLine = document.getElementById('sheetChartLine');
-  const sheetChartArea = document.getElementById('sheetChartArea');
-  const sheetFill = document.getElementById('sheetFill');
-
-  if (sheetMetricName) sheetMetricName.textContent = selected.title;
-  if (sheetMetricValue) sheetMetricValue.textContent = selected.value;
-  if (sheetMetricBadge) {
-    sheetMetricBadge.textContent = selected.pill;
-    sheetMetricBadge.className = `metric-pill ${selected.className}`;
-  }
-  if (sheetMetricDelta) sheetMetricDelta.textContent = selected.delta;
-  if (sheetMetricContext) sheetMetricContext.textContent = selected.text;
-  if (sheetTargetValue) sheetTargetValue.textContent = selected.target;
-  if (sheetStreakValue) sheetStreakValue.textContent = selected.streak;
-  if (sheetTrendValue) sheetTrendValue.textContent = selected.trend;
-  if (sheetInsightText) sheetInsightText.textContent = selected.insight;
-
-  if (sheetMetricRing) {
-    sheetMetricRing.style.background = `conic-gradient(${selected.color} 0 ${selected.ring}%, rgba(125,142,255,0.12) ${selected.ring}% 100%)`;
-  }
-
-  if (sheetChartLine && sheetChartArea) {
-    sheetChartLine.setAttribute('d', selected.chart);
-    sheetChartArea.setAttribute('d', `${selected.chart} L282 108 L18 108 Z`);
-  }
-
-  if (sheetFill) {
-    sheetFill.setAttribute('stop-color', selected.color);
-  }
-}
-
 function openMetricSheet(metric) {
-  updateHealthDetail(metric);
+  updateRecordedMetricDetail(metric);
   if (sheetBackdrop) sheetBackdrop.classList.add('show');
   if (bottomSheet) {
     bottomSheet.hidden = false;
@@ -1067,64 +989,170 @@ function animateChartPaths() {
   });
 }
 
-function renderHealthChart() {
-  if (!sleepTrendLine || !recoveryTrendLine || !stepsTrendLine) return;
+function getRecordedMetric(entry, metric) {
+  if (!entry) return null;
+  const value = metric === 'sleep' ? entry.sleepHours
+    : metric === 'steps' ? entry.steps
+      : metric === 'stress' ? entry.stress
+        : entry.wellnessScore;
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
 
-  const sleepPath = 'M20 92 L60 78 L100 70 L140 76 L180 58 L220 52 L260 44 L300 38';
-  const recoveryPath = 'M20 76 L60 62 L100 56 L140 46 L180 40 L220 34 L260 26 L300 22';
-  const stepsPath = 'M20 100 L60 96 L100 88 L140 82 L180 72 L220 66 L260 58 L300 54';
+function formatRecordedMetric(value, metric) {
+  if (value === null) return '--';
+  if (metric === 'sleep') return `${value} jam`;
+  if (metric === 'steps') return new Intl.NumberFormat('id-ID').format(value);
+  if (metric === 'stress') return `${value}/10`;
+  return `${value}%`;
+}
 
-  sleepTrendLine.setAttribute('d', sleepPath);
-  recoveryTrendLine.setAttribute('d', recoveryPath);
-  stepsTrendLine.setAttribute('d', stepsPath);
+function metricChartPath(days, history, metric, left, width, bottom, height) {
+  const byDate = new Map(history.map((entry) => [entry.dateKey, entry]));
+  const max = metric === 'sleep' ? 24 : metric === 'steps' ? 10000 : metric === 'stress' ? 10 : 100;
+  let previous = false;
+  return days.map((day, index) => {
+    const value = getRecordedMetric(byDate.get(day.dateKey), metric);
+    if (value === null) {
+      previous = false;
+      return '';
+    }
+    const x = left + (width * index) / Math.max(1, days.length - 1);
+    const y = bottom - (Math.min(max, Math.max(0, value)) / max) * height;
+    const command = previous ? 'L' : 'M';
+    previous = true;
+    return `${command}${x.toFixed(1)} ${y.toFixed(1)}${command === 'M' ? ' l0.1 0' : ''}`;
+  }).filter(Boolean).join(' ');
+}
 
-  sleepTrendLine.setAttribute('stroke-linecap', 'round');
-  recoveryTrendLine.setAttribute('stroke-linecap', 'round');
-  stepsTrendLine.setAttribute('stroke-linecap', 'round');
-
-  const chart = document.getElementById('healthChart');
-  if (chart) {
-    const defs = chart.querySelector('defs') || document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-    defs.innerHTML = `
-      <linearGradient id="sleepArea" x1="0" x2="0" y1="0" y2="1">
-        <stop offset="0%" stop-color="#7d8eff" stop-opacity="0.26" />
-        <stop offset="100%" stop-color="#7d8eff" stop-opacity="0.04" />
-      </linearGradient>
-      <linearGradient id="recoveryArea" x1="0" x2="0" y1="0" y2="1">
-        <stop offset="0%" stop-color="#38c98f" stop-opacity="0.18" />
-        <stop offset="100%" stop-color="#38c98f" stop-opacity="0.03" />
-      </linearGradient>
-    `;
-    if (!chart.querySelector('defs')) chart.appendChild(defs);
-
-    const sleepFill = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    sleepFill.setAttribute('d', `${sleepPath} L300 110 L20 110 Z`);
-    sleepFill.setAttribute('fill', 'url(#sleepArea)');
-    sleepFill.setAttribute('opacity', '0.9');
-
-    const recoveryFill = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    recoveryFill.setAttribute('d', `${recoveryPath} L300 110 L20 110 Z`);
-    recoveryFill.setAttribute('fill', 'url(#recoveryArea)');
-    recoveryFill.setAttribute('opacity', '0.7');
-
-    const existingSleepFill = chart.querySelector('[data-fill="sleep"]');
-    const existingRecoveryFill = chart.querySelector('[data-fill="recovery"]');
-
-    if (existingSleepFill) existingSleepFill.remove();
-    if (existingRecoveryFill) existingRecoveryFill.remove();
-
-    sleepFill.setAttribute('data-fill', 'sleep');
-    recoveryFill.setAttribute('data-fill', 'recovery');
-    chart.insertBefore(recoveryFill, chart.firstChild);
-    chart.insertBefore(sleepFill, chart.firstChild);
+function updateRecordedMetricDetail(metric) {
+  const settings = {
+    sleep: { title: 'Tidur', color: '#7d8eff', className: 'sleep-pill', description: 'Jam tidur yang kamu isi sendiri; bukan pengukuran kualitas tidur.' },
+    steps: { title: 'Langkah', color: '#38c98f', className: 'steps-pill', description: 'Jumlah langkah yang kamu isi sendiri.' },
+    recovery: { title: 'Wellness check-in', color: '#f7a94b', className: 'recovery-pill', description: 'Skor refleksi dari jawaban check-in, bukan pengukuran pemulihan atau diagnosis.' },
+    stress: { title: 'Tekanan', color: '#9a7bff', className: 'stress-pill', description: 'Skala tekanan yang kamu laporkan sendiri.' }
+  };
+  const selected = settings[metric];
+  if (!selected) return;
+  const history = loadMoodHistory();
+  const latest = history[history.length - 1];
+  const value = getRecordedMetric(latest, metric);
+  const source = latest && (metric === 'sleep' ? latest.sleepSource : metric === 'steps' ? latest.stepsSource : null);
+  if (source && ['Apple Health', 'Health Connect'].includes(source.name) && !Number.isNaN(Date.parse(source.readAt))) {
+    const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(source.readAt));
+    const sleepDescription = source.name === 'Health Connect'
+      ? 'Durasi sesi tidur dalam 24 jam sebelum impor dapat mencakup waktu terjaga.'
+      : 'Durasi tertidur dalam 24 jam sebelum impor, bukan pengukuran kualitas tidur.';
+    selected.description = `Sumber: ${source.name}, diimpor ${time}. ${metric === 'sleep' ? sleepDescription : 'Jumlah langkah hari itu hingga waktu impor.'}`;
   }
+  const recorded = history.filter((entry) => getRecordedMetric(entry, metric) !== null);
+  const previous = recorded.length > 1 ? getRecordedMetric(recorded[recorded.length - 2], metric) : null;
+  const delta = value !== null && previous !== null ? `${value - previous > 0 ? '+' : ''}${Number((value - previous).toFixed(1))} vs catatan sebelumnya` : 'Belum ada perbandingan';
+  const formatted = formatRecordedMetric(value, metric);
+  const setText = (id, text) => {
+    const element = document.getElementById(id);
+    if (element) element.textContent = text;
+  };
+  setText('healthDetailTitle', selected.title);
+  setText('healthDetailPill', value === null ? 'Belum dicatat' : 'Dicatat');
+  healthDetailPill.className = `metric-pill ${selected.className}`;
+  setText('healthDetailValue', formatted);
+  setText('healthDetailDelta', delta);
+  setText('healthDetailText', selected.description);
+  setText('sheetMetricName', selected.title);
+  setText('sheetMetricValue', formatted);
+  setText('sheetMetricBadge', value === null ? 'Belum dicatat' : 'Dicatat');
+  document.getElementById('sheetMetricBadge').className = `metric-pill ${selected.className}`;
+  setText('sheetMetricDelta', delta);
+  setText('sheetMetricContext', selected.description);
+  setText('sheetTargetValue', value === null ? 'Belum ada' : 'Check-in');
+  setText('sheetStreakValue', `${recorded.length} hari`);
+  setText('sheetTrendValue', previous === null || value === null ? '--' : `${value - previous > 0 ? '+' : ''}${Number((value - previous).toFixed(1))}`);
+  setText('sheetInsightText', selected.description);
+  const max = metric === 'sleep' ? 24 : metric === 'steps' ? 10000 : metric === 'stress' ? 10 : 100;
+  const percent = value === null ? 0 : Math.min(100, Math.max(0, value / max * 100));
+  document.getElementById('sheetMetricRing').style.background = `conic-gradient(${selected.color} 0 ${percent}%, rgba(125,142,255,0.12) ${percent}% 100%)`;
+  document.getElementById('sheetChartLine').setAttribute('d', metricChartPath(getLastSevenDates(), history, metric, 18, 264, 108, 86));
+  document.getElementById('sheetChartArea').setAttribute('d', '');
+}
 
-  animateChartPaths();
+function renderCheckInIndicators() {
+  const history = loadMoodHistory();
+  const latest = history[history.length - 1];
+  const days = getLastSevenDates();
+  const byDate = new Map(history.map((entry) => [entry.dateKey, entry]));
+  const values = ['sleep', 'steps', 'recovery', 'stress'];
+  values.forEach((metric) => {
+    const tile = document.querySelector(`.metric-tile[data-metric="${metric}"]`);
+    const value = getRecordedMetric(latest, metric);
+    const max = metric === 'sleep' ? 24 : metric === 'steps' ? 10000 : metric === 'stress' ? 10 : 100;
+    tile.querySelector('span').textContent = formatRecordedMetric(value, metric);
+    tile.querySelector('.metric-ring').style.setProperty('--value', value === null ? 0 : Math.min(100, value / max * 100));
+  });
+  moodScore.textContent = latest ? String(latest.wellnessScore) : '--';
+  stressLevel.textContent = latest ? formatRecordedMetric(getRecordedMetric(latest, 'stress'), 'stress') : 'Belum ada';
+  sleepLevel.textContent = latest ? formatRecordedMetric(getRecordedMetric(latest, 'sleep'), 'sleep') : 'Belum ada';
+  supportLevel.textContent = latest ? 'Lihat hasil' : 'Belum ada';
+  if (latest) {
+    const symptoms = (latest.symptoms || []).map((label) => Object.keys(symptomLabels).find((key) => symptomLabels[key] === label)).filter(Boolean);
+    const result = classifyResult(100 - latest.wellnessScore, symptoms, latest.mood, 0, latest.duration || 'today', latest.impact || 'none');
+    updateUI(result, latest.factors || []);
+    updateWellnessDisplay(100 - latest.wellnessScore, result);
+  }
+  sleepTrendLine.setAttribute('d', metricChartPath(days, history, 'sleep', 20, 280, 110, 90));
+  recoveryTrendLine.setAttribute('d', metricChartPath(days, history, 'recovery', 20, 280, 110, 90));
+  stepsTrendLine.setAttribute('d', metricChartPath(days, history, 'steps', 20, 280, 110, 90));
+  const bars = document.getElementById('dailyBars');
+  bars.replaceChildren();
+  days.forEach((day) => {
+    const entry = byDate.get(day.dateKey);
+    const row = document.createElement('div');
+    row.className = 'day-bar-row';
+    const label = document.createElement('span');
+    label.textContent = day.label;
+    const track = document.createElement('div');
+    track.className = 'bar-track';
+    const fill = document.createElement('i');
+    fill.className = 'bar-fill blue';
+    fill.style.width = `${entry ? Math.max(0, Math.min(100, entry.wellnessScore)) : 0}%`;
+    track.appendChild(fill);
+    const value = document.createElement('strong');
+    value.textContent = entry ? `${entry.wellnessScore}%` : '--';
+    row.append(label, track, value);
+    bars.appendChild(row);
+  });
+  const currentMonth = getLocalDateKey(new Date()).slice(0, 7);
+  const monthly = history.filter((entry) => entry.dateKey.startsWith(currentMonth));
+  const average = (items) => items.length ? items.reduce((sum, item) => sum + item, 0) / items.length : null;
+  const avgMood = average(monthly.map((entry) => entry.wellnessScore));
+  const avgSleep = average(monthly.map((entry) => getRecordedMetric(entry, 'sleep')).filter((value) => value !== null));
+  const avgSteps = average(monthly.map((entry) => getRecordedMetric(entry, 'steps')).filter((value) => value !== null));
+  document.getElementById('overviewMonth').textContent = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date());
+  document.getElementById('overviewMood').textContent = avgMood === null ? '--' : `${Math.round(avgMood)}/100`;
+  document.getElementById('overviewSleep').textContent = avgSleep === null ? '--' : `${avgSleep.toFixed(1)} jam`;
+  document.getElementById('overviewSteps').textContent = avgSteps === null ? '--' : new Intl.NumberFormat('id-ID').format(Math.round(avgSteps));
+  document.getElementById('overviewCount').textContent = `${monthly.length} hari`;
+  document.getElementById('monthlyInsight').textContent = monthly.length ? `${monthly.length} hari check-in tersimpan di perangkat ini. Skor merupakan refleksi, bukan diagnosis.` : 'Belum ada check-in bulan ini.';
+  const now = new Date();
+  const monthDays = Array.from({ length: new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() }, (_, index) => ({ dateKey: getLocalDateKey(new Date(now.getFullYear(), now.getMonth(), index + 1)) }));
+  document.getElementById('monthlyMoodLine').setAttribute('d', metricChartPath(monthDays, monthly, 'recovery', 20, 280, 112, 90));
+  const thisWeek = days.map((day) => byDate.get(day.dateKey)).filter(Boolean).map((entry) => entry.wellnessScore);
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13);
+  const previousStart = getLocalDateKey(weekStart);
+  const previousEnd = days[0].dateKey;
+  const lastWeek = history.filter((entry) => entry.dateKey >= previousStart && entry.dateKey < previousEnd).map((entry) => entry.wellnessScore);
+  const currentAverage = average(thisWeek);
+  const previousAverage = average(lastWeek);
+  const change = currentAverage === null || previousAverage === null ? null : Math.round(currentAverage - previousAverage);
+  document.getElementById('weeklyChange').textContent = change === null ? '--' : `${change > 0 ? '+' : ''}${change} poin`;
+  document.getElementById('weeklyChangeText').textContent = change === null ? 'Perlu check-in di kedua periode untuk perbandingan.' : 'Rata-rata 7 hari dibanding 7 hari sebelumnya.';
+  updateRecordedMetricDetail('sleep');
 }
 
 function switchScreen(target) {
   stopAllBrainGames();
   if (notificationPanel) notificationPanel.classList.remove('show');
+  renderMoodChart();
+  renderCheckInIndicators();
 
   panels.forEach((panel) => {
     panel.classList.toggle('active', panel.dataset.screen === target);
@@ -1728,7 +1756,7 @@ function pickRecommendations(pool, count, seed) {
       selected.push(safePool[cursor]);
       used.add(cursor);
     }
-    cursor = (cursor + 2) % safePool.length;
+    cursor = (cursor + 1) % safePool.length;
   }
 
   return selected;
@@ -1860,12 +1888,6 @@ function updateUI(result, factors = []) {
 
 function updateWellnessDisplay(riskScore, result) {
   const score = Math.max(0, 100 - Math.round(riskScore));
-  const status = score >= 70 ? 'Relatif stabil' : score >= 45 ? 'Perlu perhatian' : 'Utamakan dukungan';
-  const summary = score >= 70
-    ? 'Jawaban check-in saat ini menunjukkan beban yang relatif ringan. Tetap jaga istirahat, dukungan sosial, dan ritme belajar.'
-    : score >= 45
-      ? 'Beberapa jawaban menunjukkan beban yang patut diperhatikan. Coba pilih satu langkah pemulihan kecil dan cek kembali kebutuhanmu.'
-      : 'Jawaban check-in menunjukkan beban yang cukup tinggi. Pertimbangkan untuk berhenti sejenak dan menghubungi orang tepercaya atau tenaga profesional.';
 
   document.querySelectorAll('[data-wellness-score]').forEach((element) => {
     element.textContent = `${score}%`;
@@ -1877,8 +1899,8 @@ function updateWellnessDisplay(riskScore, result) {
   const statusElement = document.getElementById('wellnessStatus');
   const summaryElement = document.getElementById('wellnessSummary');
   const riskElement = document.getElementById('wellnessRiskLevel');
-  if (statusElement) statusElement.textContent = status;
-  if (summaryElement) summaryElement.textContent = summary;
+  if (statusElement) statusElement.textContent = result.title;
+  if (summaryElement) summaryElement.textContent = result.description;
   if (riskElement) riskElement.textContent = result.risk;
 }
 
@@ -1981,41 +2003,11 @@ function streamAssistantReply(fullText) {
 function getMoodSnapshot() {
   const score = moodScore ? moodScore.textContent : '-';
   const stress = stressLevel ? stressLevel.textContent : '-';
-  const sleep = sleepLevel ? sleepLevel.textContent : '-';
-  return `Snapshot: mood ${score}/100, stres ${stress}, tidur ${sleep}, status ${latestMoodResult.risk}.`;
+  return `Snapshot: mood ${score}/100, stres ${stress}, status ${latestMoodResult.risk}.`;
 }
 
 function buildAiResponse(userText) {
-  const text = String(userText || '').toLowerCase();
-  const snapshot = getMoodSnapshot();
-
-  const baseHeader = `${snapshot}\n\nInti: aku bantu dengan langkah konkret yang bisa langsung kamu jalankan hari ini.`;
-
-  if (/^(hi|hai|halo|hello|hey|pagi|siang|sore|malam)[!.\s]*$/.test(text)) {
-    return 'Halo! Aku siap mendengarkan. Mau cerita tentang mood, belajar, stres, atau hal lain yang sedang kamu pikirkan?';
-  }
-
-  if (/bunuh diri|nyakitin diri|self harm|tidak aman|hopeless/.test(text)) {
-    return `${baseHeader}\n\nPrioritas sekarang adalah keselamatanmu.\n1. Menjauh dari hal/benda yang bisa membahayakan diri.\n2. Hubungi satu orang tepercaya sekarang juga dan minta tetap menemanimu.\n3. Hubungi layanan darurat setempat atau hotline kampus secepatnya.\n4. Jika kamu sendiri, pindah ke tempat yang ada orang lain.\n\nKamu berharga, dan kamu tidak harus menghadapi ini sendirian.`;
-  }
-
-  if (/rencana|jadwal|24 jam|plan/.test(text)) {
-    return `${baseHeader}\n\nRencana 24 jam (ringan tapi konsisten):\n1. Pagi (20 menit): tulis 3 prioritas penting + 1 tugas paling kecil untuk pemanasan.\n2. Siang: 2 siklus fokus 25-5, lalu jeda makan/minum tanpa layar 15 menit.\n3. Sore: jalan ringan 10-15 menit untuk recovery mental.\n4. Malam: digital sunset 45 menit sebelum tidur, lanjut review progres 3 kalimat.\n5. Sebelum tidur: siapkan to-do besok (maks 5 item) agar pikiran lebih tenang.`;
-  }
-
-  if (/cemas|panik|anxious|stres berat/.test(text)) {
-    return `${baseHeader}\n\nSaat cemas sebelum belajar/ujian:\n1. Napas 4-2-6 selama 3 menit (turunkan detak dan ketegangan).\n2. Grounding 5-4-3-2-1 (lihat, sentuh, dengar, cium, rasakan).\n3. Ucapkan kalimat jangkar: "Aku aman, aku fokus pada langkah pertama."\n4. Kerjakan 1 tugas mikro 10 menit untuk memulihkan rasa kendali.\n5. Jika cemas tetap tinggi >30 menit, minta dukungan teman/konselor.`;
-  }
-
-  if (/tidur|insomnia|begadang/.test(text)) {
-    return `${baseHeader}\n\nStrategi tidur agar besok lebih fokus:\n1. Tetapkan jam tidur-bangun yang sama selama 7 hari.\n2. Hentikan kafein minimal 6 jam sebelum tidur.\n3. Matikan layar terang 45 menit sebelum tidur.\n4. Lakukan ritual penutup 10 menit: mandi hangat/napas ringan/jurnal pendek.\n5. Jika belum tidur dalam 20 menit, bangun sebentar lalu baca ringan sampai mengantuk.`;
-  }
-
-  if (/fokus|belajar|produktif/.test(text)) {
-    return `${baseHeader}\n\nStrategi fokus belajar (praktis):\n1. Tentukan 1 target output jelas per sesi (contoh: rangkum 2 halaman).\n2. Pakai pomodoro 25-5 sebanyak 3 sesi, lalu istirahat panjang 15 menit.\n3. Aktifkan mode fokus: notifikasi off + meja bersih + air minum siap.\n4. Di akhir sesi, evaluasi 2 menit: apa maju, apa hambatan, next step apa.\n5. Beri reward kecil setelah target tercapai agar konsisten.`;
-  }
-
-  return `${baseHeader}\n\nAku bisa bantu lebih lengkap, misalnya:\n1. Rencana belajar harian sesuai jadwal kuliahmu.\n2. Strategi atasi cemas sebelum presentasi/ujian.\n3. Pola tidur untuk recovery mental yang stabil.\n4. Rencana pemulihan saat lagi burnout ringan.\n\nKetik detail kondisi kamu (contoh: "besok ujian, sulit fokus, tidur 4 jam") biar aku kasih langkah yang lebih personal.`;
+  return MindBloomLocalAssistant.buildReply(userText, aiHistory);
 }
 
 async function requestAiResponseFromBackend(message) {
@@ -2080,7 +2072,10 @@ async function sendAiMessage(rawText) {
   let usedFallback = false;
 
   try {
-    if (isGuestSession) {
+    if (MindBloomLocalAssistant.isCrisis(text)) {
+      reply = buildAiResponse(text);
+      showToast('Respons keselamatan lokal');
+    } else if (isGuestSession) {
       reply = buildAiResponse(text);
       usedFallback = true;
     } else {
@@ -2112,7 +2107,7 @@ async function sendAiMessage(rawText) {
   if (aiAssistantSend) aiAssistantSend.disabled = false;
 }
 
-function calculateMood(seed = 0) {
+function calculateMood() {
   const mood = moodSelect.value;
   const stress = Number(stressSlider.value);
   const duration = moodDurationSelect.value;
@@ -2120,37 +2115,14 @@ function calculateMood(seed = 0) {
   const selectedSymptoms = Array.from(form.querySelectorAll('input[type="checkbox"]:checked')).map((box) => box.value);
   const assessment = calculateMoodScore(mood, stress, duration, impact, selectedSymptoms);
   const normalizedScore = assessment.riskScore;
-  moodScore.textContent = Math.round(100 - normalizedScore);
-
-  if (stress <= 3) {
-    stressLevel.textContent = 'Rendah';
-  } else if (stress <= 6) {
-    stressLevel.textContent = 'Moderate';
-  } else {
-    stressLevel.textContent = 'Tinggi';
-  }
-
-  if (selectedSymptoms.includes('sleep') || selectedSymptoms.includes('fatigue')) {
-    sleepLevel.textContent = 'Kurang';
-  } else {
-    sleepLevel.textContent = 'Baik';
-  }
-
-  if (normalizedScore >= 75 || impact === 'severe' || selectedSymptoms.includes('hopeless')) {
-    supportLevel.textContent = 'Butuh dukungan';
-  } else if (normalizedScore >= 45 || selectedSymptoms.includes('panic')) {
-    supportLevel.textContent = 'Perlu bantuan';
-  } else {
-    supportLevel.textContent = 'Aktif';
-  }
-
-  const result = classifyResult(normalizedScore, selectedSymptoms, mood, seed, duration, impact);
-  updateUI(result, assessment.factors);
-  updateWellnessDisplay(normalizedScore, result);
   return {
     mood,
     moodLabel: moodDisplayNames[mood] || 'Biasa',
     stress,
+    sleepHours: sleepHoursInput.value === '' ? null : Number(sleepHoursInput.value),
+    steps: stepsCountInput.value === '' ? null : Number(stepsCountInput.value),
+    sleepSource: sleepHoursInput.value === '' ? null : healthSources.sleep,
+    stepsSource: stepsCountInput.value === '' ? null : healthSources.steps,
     duration,
     durationLabel: durationLabels[duration],
     impact,
@@ -2732,6 +2704,8 @@ function getMoodInputSignature() {
   return JSON.stringify({
     mood: moodSelect.value,
     stress: Number(stressSlider.value),
+    sleepHours: sleepHoursInput.value,
+    steps: stepsCountInput.value,
     duration: moodDurationSelect.value,
     impact: moodImpactSelect.value,
     symptoms
@@ -2739,32 +2713,80 @@ function getMoodInputSignature() {
 }
 
 function invalidateMoodScan() {
-  const hadScan = Boolean(scannedMoodCheckIn) || moodScanTimeout !== null;
+  const hadScan = moodScanTimeout !== null;
   if (moodScanTimeout !== null) {
     window.clearTimeout(moodScanTimeout);
     moodScanTimeout = null;
   }
-  scannedMoodCheckIn = null;
   if (moodScanButton) {
     moodScanButton.disabled = false;
     moodScanButton.classList.remove('is-scanning');
-    moodScanButton.textContent = 'Scan deteksi mood';
+    moodScanButton.textContent = 'Scan dan simpan check-in';
   }
-  if (moodSaveButton) moodSaveButton.disabled = true;
   if (hadScan && moodScanStatus) {
-    moodScanStatus.textContent = 'Jawaban berubah. Scan ulang sebelum menyimpan check-in.';
+    moodScanStatus.textContent = 'Jawaban berubah. Scan ulang untuk menyimpan check-in.';
   }
 }
 
 stressSlider.addEventListener('input', updateSliderText);
+sleepHoursInput.addEventListener('input', () => { healthSources.sleep = null; healthInputVersion += 1; });
+stepsCountInput.addEventListener('input', () => { healthSources.steps = null; healthInputVersion += 1; });
+const healthPlatform = window.Capacitor && window.Capacitor.getPlatform();
+if (healthPlatform === 'ios' || healthPlatform === 'android') {
+  const healthName = healthPlatform === 'ios' ? 'Apple Health' : 'Health Connect';
+  healthImportSection.hidden = false;
+  healthImportButton.textContent = `Impor dari ${healthName}`;
+  healthImportButton.addEventListener('click', async () => {
+    if ((sleepHoursInput.value !== '' || stepsCountInput.value !== '') &&
+        !window.confirm('Impor dapat mengganti angka tidur dan langkah yang sudah diisi. Lanjutkan?')) return;
+    const inputVersion = healthInputVersion;
+    healthImportButton.disabled = true;
+    healthImportStatus.textContent = `Meminta izin dan membaca ${healthName}...`;
+    try {
+      const plugin = window.Capacitor.Plugins.MindBloomHealth;
+      if (!plugin) throw new Error(`Integrasi ${healthName} tidak tersedia pada versi aplikasi ini.`);
+      const data = await plugin.read();
+      if (healthInputVersion !== inputVersion) {
+        healthImportStatus.textContent = 'Isian berubah saat impor; tidak ada angka yang diganti. Coba impor lagi.';
+        return;
+      }
+      if (!data || !data.readAt || Number.isNaN(Date.parse(data.readAt))) throw new Error(`Waktu impor ${healthName} tidak valid.`);
+      const imported = [];
+      const invalid = [];
+      if (data.sleepHours != null) {
+        if (typeof data.sleepHours === 'number' && Number.isFinite(data.sleepHours) && data.sleepHours >= 0 && data.sleepHours <= 24) {
+          sleepHoursInput.value = String(Number(data.sleepHours.toFixed(1)));
+          healthSources.sleep = { name: healthName, readAt: data.readAt };
+          imported.push('tidur');
+        } else invalid.push('tidur');
+      }
+      if (data.steps != null) {
+        if (typeof data.steps === 'number' && Number.isFinite(data.steps) && data.steps >= 0 && data.steps <= 100000) {
+          stepsCountInput.value = String(Math.round(data.steps));
+          healthSources.steps = { name: healthName, readAt: data.readAt };
+          imported.push('langkah');
+        } else invalid.push('langkah');
+      }
+      invalidateMoodScan();
+      healthImportStatus.textContent = `${imported.length ? `Diimpor: ${imported.join(' dan ')}. Tinjau lalu scan untuk menyimpan. ` : ''}${invalid.length ? `Angka ${invalid.join(' dan ')} di luar batas formulir. ` : ''}${imported.length < 2 ? `Sebagian atau seluruh data tidak tersedia; periksa data dan akses di ${healthName}. Isian lain tidak diubah.` : ''}`;
+    } catch (error) {
+      healthImportStatus.textContent = `Impor gagal: ${error.message || 'kesalahan tidak diketahui'}`;
+    } finally {
+      healthImportButton.disabled = false;
+    }
+  });
+}
 form.addEventListener('input', invalidateMoodScan);
 form.addEventListener('change', invalidateMoodScan);
 
-if (moodScanButton) {
-  moodScanButton.addEventListener('click', () => {
+form.addEventListener('submit', (event) => {
+    event.preventDefault();
     if (moodScanButton.disabled) return;
+    if (healthSources.steps && getLocalDateKey(new Date(healthSources.steps.readAt)) !== getLocalDateKey(new Date())) {
+      moodScanStatus.textContent = 'Data langkah berasal dari hari sebelumnya. Impor ulang atau ubah angka secara manual sebelum scan.';
+      return;
+    }
     const inputSignature = getMoodInputSignature();
-    moodSaveButton.disabled = true;
     moodScanButton.disabled = true;
     moodScanButton.classList.add('is-scanning');
     moodScanButton.textContent = 'Memindai jawaban...';
@@ -2774,51 +2796,27 @@ if (moodScanButton) {
       moodScanTimeout = null;
       moodScanButton.disabled = false;
       moodScanButton.classList.remove('is-scanning');
-      moodScanButton.textContent = 'Scan ulang';
+      moodScanButton.textContent = 'Scan dan simpan check-in';
 
       if (inputSignature !== getMoodInputSignature()) {
         moodScanStatus.textContent = 'Jawaban berubah saat dipindai. Scan ulang untuk melihat hasil terbaru.';
         return;
       }
 
-      scanCount += 1;
-      const dynamicSeed = Date.now() + scanCount + Number(stressSlider.value || 0);
-      const checkIn = calculateMood(dynamicSeed);
-      scannedMoodCheckIn = { ...checkIn, inputSignature };
-      moodSaveButton.disabled = false;
-      moodScanStatus.textContent = `Pratinjau: ${moodDisplayNames[checkIn.mood]} · wellness ${checkIn.wellnessScore}%. Tekan Simpan check-in untuk mencatatnya.`;
-      showToast('Scan selesai. Periksa hasil sebelum menyimpan.');
+      const checkIn = calculateMood();
+      if (!saveMoodCheckIn(checkIn)) return;
+      moodScanStatus.textContent = `Tersimpan: ${moodDisplayNames[checkIn.mood]} · wellness ${checkIn.wellnessScore}%.`;
+      showToast('Check-in mood tersimpan');
     }, 420);
-  });
-}
-
-form.addEventListener('submit', (event) => {
-  event.preventDefault();
-  if (!scannedMoodCheckIn || scannedMoodCheckIn.inputSignature !== getMoodInputSignature()) {
-    moodSaveButton.disabled = true;
-    moodScanStatus.textContent = 'Lakukan scan deteksi sebelum menyimpan check-in.';
-    showToast('Scan mood dulu sebelum menyimpan');
-    return;
-  }
-
-  const { inputSignature, ...checkIn } = scannedMoodCheckIn;
-  saveMoodCheckIn(checkIn);
-  scannedMoodCheckIn = null;
-  moodSaveButton.disabled = true;
-  moodScanStatus.textContent = 'Check-in tersimpan dan grafik mingguan diperbarui.';
-  showToast('Check-in mood tersimpan');
-  if (moodChartElement) moodChartElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 
 updateSliderText();
 updateHomeGreeting();
 window.setInterval(updateHomeGreeting, 60_000);
-calculateMood();
 renderMoodChart();
+renderCheckInIndicators();
 applyReadNotificationState();
-renderHealthChart();
 animateChartPaths();
-updateHealthDetail('sleep');
 updateOnboarding(0);
 updateAuthState();
 

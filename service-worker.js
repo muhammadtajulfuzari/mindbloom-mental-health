@@ -1,14 +1,15 @@
-const CACHE_NAME = 'mindbloom-shell-v1';
+const CACHE_NAME = 'mindbloom-shell-v5';
 const APP_SHELL = [
   '/',
   '/styles.css',
+  '/assistant-local.js',
   '/script.js',
   '/manifest.webmanifest',
   '/icons/mindbloom.svg',
   '/icons/mindbloom-192.png',
   '/icons/mindbloom-512.png'
 ];
-const SHELL_PATHS = new Set(['/','/index.html','/styles.css','/script.js','/manifest.webmanifest','/icons/mindbloom.svg','/icons/mindbloom-192.png','/icons/mindbloom-512.png']);
+const SHELL_PATHS = new Set(['/','/index.html','/styles.css','/assistant-local.js','/script.js','/manifest.webmanifest','/icons/mindbloom.svg','/icons/mindbloom-192.png','/icons/mindbloom-512.png']);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

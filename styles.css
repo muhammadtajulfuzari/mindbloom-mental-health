@@ -104,6 +104,7 @@ body.theme-dark .monthly-summary-card,
 body.theme-dark .overview-card,
 body.theme-dark .notification-panel,
 body.theme-dark .input-field input,
+body.theme-dark .field-group input[type="number"],
 body.theme-dark select,
 body.theme-dark .check-grid label,
 body.theme-dark .bottom-nav,
@@ -539,6 +540,10 @@ body.theme-dark .sheet-insight {
 
 .gradient-three {
   background: linear-gradient(135deg, rgba(255,255,255,0.2), rgba(172, 152, 255, 0.42));
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .hidden {
@@ -2191,11 +2196,13 @@ body.theme-dark .notification-item small {
 }
 
 select,
+input[type="number"],
 input[type="range"] {
   width: 100%;
 }
 
-select {
+select,
+input[type="number"] {
   border: 1px solid var(--line);
   background: rgba(255,255,255,0.9);
   border-radius: 12px;
